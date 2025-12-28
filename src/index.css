@@ -1,0 +1,263 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+@layer base {
+  :root {
+    /* Churrascaria Theme - Warm, Professional */
+    --background: 30 20% 97%;
+    --foreground: 20 20% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 20 20% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 20% 15%;
+
+    /* Burgundy - Evokes premium steakhouse */
+    --primary: 352 60% 35%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Warm cream */
+    --secondary: 35 30% 93%;
+    --secondary-foreground: 20 20% 15%;
+
+    /* Muted warm gray */
+    --muted: 30 15% 92%;
+    --muted-foreground: 20 10% 45%;
+
+    /* Amber accent */
+    --accent: 38 90% 50%;
+    --accent-foreground: 20 20% 10%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Status colors */
+    --success: 142 70% 40%;
+    --success-foreground: 0 0% 100%;
+    
+    --warning: 38 92% 50%;
+    --warning-foreground: 20 20% 10%;
+    
+    --info: 210 80% 50%;
+    --info-foreground: 0 0% 100%;
+
+    --border: 30 20% 88%;
+    --input: 30 20% 88%;
+    --ring: 352 60% 35%;
+
+    --radius: 0.75rem;
+
+    /* Sidebar */
+    --sidebar-background: 352 55% 22%;
+    --sidebar-foreground: 30 20% 95%;
+    --sidebar-primary: 38 90% 55%;
+    --sidebar-primary-foreground: 20 20% 10%;
+    --sidebar-accent: 352 45% 30%;
+    --sidebar-accent-foreground: 30 20% 95%;
+    --sidebar-border: 352 40% 28%;
+    --sidebar-ring: 38 90% 55%;
+    --sidebar-muted: 352 30% 35%;
+
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(352 60% 35%), hsl(352 50% 28%));
+    --gradient-accent: linear-gradient(135deg, hsl(38 90% 55%), hsl(28 85% 50%));
+    --gradient-hero: linear-gradient(135deg, hsl(352 55% 22%), hsl(352 60% 30%));
+
+    /* Shadows */
+    --shadow-sm: 0 1px 2px hsl(20 20% 10% / 0.05);
+    --shadow-md: 0 4px 6px -1px hsl(20 20% 10% / 0.08), 0 2px 4px -2px hsl(20 20% 10% / 0.04);
+    --shadow-lg: 0 10px 15px -3px hsl(20 20% 10% / 0.1), 0 4px 6px -4px hsl(20 20% 10% / 0.05);
+    --shadow-glow: 0 0 20px hsl(352 60% 35% / 0.3);
+  }
+
+  .dark {
+    --background: 20 15% 10%;
+    --foreground: 30 20% 95%;
+
+    --card: 20 15% 13%;
+    --card-foreground: 30 20% 95%;
+
+    --popover: 20 15% 13%;
+    --popover-foreground: 30 20% 95%;
+
+    --primary: 352 55% 50%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 20 15% 18%;
+    --secondary-foreground: 30 20% 95%;
+
+    --muted: 20 15% 20%;
+    --muted-foreground: 30 15% 60%;
+
+    --accent: 38 85% 55%;
+    --accent-foreground: 20 20% 10%;
+
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 60% 45%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 90% 55%;
+    --warning-foreground: 20 20% 10%;
+
+    --info: 210 75% 55%;
+    --info-foreground: 0 0% 100%;
+
+    --border: 20 15% 22%;
+    --input: 20 15% 22%;
+    --ring: 352 55% 50%;
+
+    --sidebar-background: 20 15% 8%;
+    --sidebar-foreground: 30 20% 95%;
+    --sidebar-primary: 38 85% 55%;
+    --sidebar-primary-foreground: 20 20% 10%;
+    --sidebar-accent: 20 15% 15%;
+    --sidebar-accent-foreground: 30 20% 95%;
+    --sidebar-border: 20 15% 18%;
+    --sidebar-ring: 38 85% 55%;
+    --sidebar-muted: 20 15% 25%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight;
+  }
+}
+
+@layer components {
+  .card-elevated {
+    @apply bg-card rounded-xl shadow-md border border-border/50 transition-all duration-200;
+  }
+
+  .card-elevated:hover {
+    @apply shadow-lg;
+  }
+
+  .btn-action {
+    @apply h-14 px-6 text-base font-medium rounded-lg transition-all duration-200;
+  }
+
+  .btn-action-lg {
+    @apply h-16 px-8 text-lg font-semibold rounded-xl;
+  }
+
+  .status-badge {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-medium;
+  }
+
+  .input-large {
+    @apply h-14 px-4 text-lg rounded-lg border-2 transition-colors focus:ring-2 focus:ring-ring;
+  }
+
+  .sidebar-item {
+    @apply flex items-center gap-3 px-4 py-3 rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200;
+  }
+
+  .sidebar-item-active {
+    @apply bg-sidebar-accent text-sidebar-foreground font-medium;
+  }
+
+  .module-card {
+    @apply p-6 bg-card rounded-xl border border-border shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer;
+  }
+
+  .table-header {
+    @apply bg-muted/50 text-muted-foreground text-sm font-semibold uppercase tracking-wider;
+  }
+
+  .quick-action {
+    @apply flex flex-col items-center justify-center gap-2 p-4 bg-card border border-border rounded-xl hover:bg-accent/10 hover:border-accent/50 transition-all duration-200 cursor-pointer min-h-[100px];
+  }
+
+  .stat-card {
+    @apply p-5 bg-card rounded-xl border border-border;
+  }
+
+  .nav-mobile {
+    @apply fixed bottom-0 left-0 right-0 bg-card border-t border-border px-2 py-2 z-50 md:hidden;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  .animate-slide-up {
+    animation: slideUp 0.3s ease-out;
+  }
+
+  .animate-slide-in-right {
+    animation: slideInRight 0.25s ease-out;
+  }
+
+  .animate-scale-in {
+    animation: scaleIn 0.2s ease-out;
+  }
+
+  .animate-pulse-soft {
+    animation: pulseSoft 2s ease-in-out infinite;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes slideUp {
+    from { 
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to { 
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slideInRight {
+    from { 
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+    to { 
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes scaleIn {
+    from { 
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to { 
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes pulseSoft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+}
