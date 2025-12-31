@@ -1,24 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { 
-  Users, 
-  Shield,
-  DollarSign,
-  FileText,
-  Plus,
-  Edit,
-  Power,
-  Search,
-  Check,
-  X,
-  Save
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { useToast } from '@/hooks/use-toast';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -33,472 +18,362 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { roleLabels, roleColors } from '@/config/menu';
-import { UserRole } from '@/types';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { roleColors, roleLabels } from '@/config/menu';
+import { UserRole, User } from '@/types';
+import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { Plus, Edit, Trash, Shield, Users, Save, RefreshCw } from 'lucide-react';
 
-interface User {
-  id: string;
+interface UserForm {
+  id?: string;
   name: string;
+  email: string;
   username: string;
   role: UserRole;
   active: boolean;
-  shortCode: string;
+  shortCode?: string;
+  password?: string;
 }
-
-const mockUsers: User[] = [
-  { id: '1', name: 'Administrador', username: 'admin', role: 'admin', active: true, shortCode: '001' },
-  { id: '2', name: 'Maria Caixa', username: 'caixa', role: 'caixa', active: true, shortCode: '002' },
-  { id: '3', name: 'João Garçom', username: 'garcom', role: 'garcom', active: true, shortCode: '003' },
-  { id: '4', name: 'Pedro Balança', username: 'funcionario', role: 'funcionario', active: true, shortCode: '004' },
-  { id: '5', name: 'Ana Silva', username: 'ana', role: 'garcom', active: false, shortCode: '005' },
-];
-
-interface PriceConfig {
-  kg_comida: number;
-  kg_carne: number;
-  pf: number;
-  lastUpdated: string;
-}
-
-const mockPrices: PriceConfig = {
-  kg_comida: 59.90,
-  kg_carne: 89.90,
-  pf: 25.00,
-  lastUpdated: '15/12/2024 às 10:30',
-};
-
-interface AuditLog {
-  id: string;
-  action: string;
-  user: string;
-  details: string;
-  timestamp: string;
-}
-
-const mockAuditLogs: AuditLog[] = [
-  { id: '1', action: 'Lançamento', user: 'Pedro Balança', details: 'Comanda #001 - Buffet Comida 0.450kg', timestamp: '14:35' },
-  { id: '2', action: 'Pagamento', user: 'Maria Caixa', details: 'Comanda #002 - R$ 124,00 (PIX)', timestamp: '14:28' },
-  { id: '3', action: 'Cancelamento', user: 'Admin', details: 'Comanda #003 - Cerveja Long Neck aprovado', timestamp: '14:15' },
-  { id: '4', action: 'Alteração Preço', user: 'Admin', details: 'kg_carne: R$ 85,90 → R$ 89,90', timestamp: '10:30' },
-  { id: '5', action: 'Estoque', user: 'Pedro Balança', details: 'Entrada: 50 un Refrigerante Coca-Cola', timestamp: '09:45' },
-];
-
-const modules = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'comandas', label: 'Comandas' },
-  { key: 'buffet', label: 'Buffet KG' },
-  { key: 'garcom', label: 'Garçom' },
-  { key: 'caixa', label: 'Caixa' },
-  { key: 'porteiro', label: 'Porteiro' },
-  { key: 'estoque', label: 'Estoque' },
-  { key: 'relatorios', label: 'Relatórios' },
-  { key: 'cancelamentos', label: 'Cancelamentos' },
-];
 
 export default function AdminPage() {
   const { toast } = useToast();
-  const [users, setUsers] = useState(mockUsers);
-  const [prices, setPrices] = useState(mockPrices);
-  const [search, setSearch] = useState('');
-  const [userDialogOpen, setUserDialogOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [newUser, setNewUser] = useState({
+  const { token, user: currentUser } = useAuth();
+
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState<UserForm>({
     name: '',
+    email: '',
     username: '',
-    password: '',
-    role: 'funcionario' as UserRole,
+    role: 'funcionario',
+    active: true,
     shortCode: '',
+    password: '',
   });
 
-  const filteredUsers = users.filter((u) =>
-    u.name.toLowerCase().includes(search.toLowerCase()) ||
-    u.username.toLowerCase().includes(search.toLowerCase())
-  );
+  const canManage = useMemo(() => currentUser?.role === 'admin', [currentUser]);
 
-  const handleSaveUser = () => {
-    if (!newUser.name || !newUser.username) {
+  const fetchUsers = async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const data = (await api.getUsers(token)) as User[];
+      setUsers(data);
+    } catch (err) {
       toast({
-        title: 'Campos obrigatórios',
-        description: 'Preencha nome e usuário.',
+        title: 'Erro ao carregar',
+        description: 'Nao foi possivel carregar usuarios.',
         variant: 'destructive',
       });
-      return;
+    } finally {
+      setLoading(false);
     }
-
-    toast({
-      title: editingUser ? 'Usuário Atualizado' : 'Usuário Criado',
-      description: `${newUser.name} foi ${editingUser ? 'atualizado' : 'criado'} com sucesso.`,
-    });
-
-    setUserDialogOpen(false);
-    setEditingUser(null);
-    setNewUser({ name: '', username: '', password: '', role: 'funcionario', shortCode: '' });
   };
 
-  const toggleUserStatus = (userId: string) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, active: !u.active } : u))
-    );
-    toast({
-      title: 'Status Alterado',
-      description: 'O status do usuário foi atualizado.',
+  useEffect(() => {
+    fetchUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const openNewModal = () => {
+    setForm({
+      name: '',
+      email: '',
+      username: '',
+      role: 'funcionario',
+      active: true,
+      shortCode: '',
+      password: '',
     });
+    setModalOpen(true);
   };
 
-  const handleSavePrices = () => {
-    toast({
-      title: 'Preços Atualizados',
-      description: 'Os valores foram salvos com sucesso.',
+  const openEditModal = (user: User) => {
+    setForm({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+      role: user.role,
+      active: user.active,
+      shortCode: user.shortCode,
+      password: '',
     });
-    setPrices({ ...prices, lastUpdated: new Date().toLocaleString('pt-BR') });
+    setModalOpen(true);
   };
+
+  const handleSave = async () => {
+    if (!token) return;
+    setSaving(true);
+    const payload = {
+      name: form.name,
+      email: form.email,
+      username: form.username,
+      role: form.role,
+      active: form.active,
+      shortCode: form.shortCode || undefined,
+      ...(form.password ? { password: form.password } : {}),
+    };
+    try {
+      if (form.id) {
+        await api.updateUser(token, form.id, payload);
+        toast({ title: 'Usuario atualizado' });
+      } else {
+        if (!form.password) {
+          toast({
+            title: 'Senha obrigatoria',
+            description: 'Defina uma senha para o novo usuario.',
+            variant: 'destructive',
+          });
+          setSaving(false);
+          return;
+        }
+        await api.createUser(token, payload);
+        toast({ title: 'Usuario criado' });
+      }
+      setModalOpen(false);
+      fetchUsers();
+    } catch (err: any) {
+      toast({
+        title: 'Erro',
+        description: err?.message || 'Falha ao salvar usuario',
+        variant: 'destructive',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!token) return;
+    setDeletingId(id);
+    try {
+      await api.deleteUser(token, id);
+      toast({ title: 'Usuario excluido' });
+      setUsers(prev => prev.filter(u => u.id !== id));
+    } catch (err: any) {
+      toast({
+        title: 'Erro ao excluir',
+        description: err?.message || 'Falha ao excluir usuario',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const renderUserRow = (u: User) => (
+    <div
+      key={u.id}
+      className="grid grid-cols-6 items-center px-4 py-3 border-b border-border last:border-0"
+    >
+      <div className="col-span-2">
+        <p className="font-medium">{u.name}</p>
+        <p className="text-xs text-muted-foreground">{u.email}</p>
+        <p className="text-xs text-muted-foreground">{u.username}</p>
+      </div>
+      <div>
+        <span
+          className={cn(
+            'px-2 py-1 rounded-full text-xs font-semibold',
+            roleColors[u.role] || 'bg-slate-200 text-slate-900',
+          )}
+        >
+          {roleLabels[u.role] || u.role}
+        </span>
+      </div>
+      <div>
+        <p className="text-sm">{u.shortCode || '-'}</p>
+      </div>
+      <div>
+        <p className={cn('text-sm font-semibold', u.active ? 'text-emerald-600' : 'text-muted-foreground')}>
+          {u.active ? 'Ativo' : 'Inativo'}
+        </p>
+      </div>
+      <div className="flex gap-2 justify-end">
+        <Button size="sm" variant="outline" onClick={() => openEditModal(u)}>
+          <Edit className="w-4 h-4 mr-1" /> Editar
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={deletingId === u.id}
+          onClick={() => handleDelete(u.id)}
+        >
+          <Trash className="w-4 h-4 mr-1" />
+          {deletingId === u.id ? 'Excluindo...' : 'Excluir'}
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <MainLayout title="Administração">
       <div className="space-y-6 animate-fade-in">
-        <Tabs defaultValue="users" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="users" className="flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              <span className="hidden sm:inline">Usuários</span>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold flex items-center gap-2">
+              <Shield className="w-7 h-7 text-primary" />
+              Administração
+            </h1>
+            <p className="text-muted-foreground">Gerencie usuários, perfis e acessos.</p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={fetchUsers} disabled={loading}>
+              <RefreshCw className={cn('w-4 h-4 mr-2', loading && 'animate-spin')} />
+              Atualizar
+            </Button>
+            <Button onClick={openNewModal} disabled={!canManage}>
+              <Plus className="w-4 h-4 mr-2" />
+              Novo usuário
+            </Button>
+          </div>
+        </div>
+
+        <Tabs defaultValue="usuarios">
+          <TabsList className="grid w-full grid-cols-2 md:w-1/2">
+            <TabsTrigger value="usuarios">
+              <Users className="w-4 h-4 mr-2" /> Usuários
             </TabsTrigger>
-            <TabsTrigger value="permissions" className="flex items-center gap-2">
-              <Shield className="w-4 h-4" />
-              <span className="hidden sm:inline">Permissões</span>
-            </TabsTrigger>
-            <TabsTrigger value="prices" className="flex items-center gap-2">
-              <DollarSign className="w-4 h-4" />
-              <span className="hidden sm:inline">Preços</span>
-            </TabsTrigger>
-            <TabsTrigger value="audit" className="flex items-center gap-2">
-              <FileText className="w-4 h-4" />
-              <span className="hidden sm:inline">Auditoria</span>
+            <TabsTrigger value="perfis">
+              <Shield className="w-4 h-4 mr-2" /> Perfis e permissões
             </TabsTrigger>
           </TabsList>
 
-          {/* Users Tab */}
-          <TabsContent value="users" className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4 justify-between">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar usuário..."
-                  className="pl-10 h-12"
-                />
-              </div>
-              <Button onClick={() => setUserDialogOpen(true)} className="h-12">
-                <Plus className="w-4 h-4 mr-2" />
-                Novo Usuário
-              </Button>
-            </div>
-
-            <div className="bg-card rounded-xl border border-border overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="table-header border-b border-border">
-                      <th className="text-left p-4">Usuário</th>
-                      <th className="text-left p-4">Perfil</th>
-                      <th className="text-center p-4">Código</th>
-                      <th className="text-center p-4">Status</th>
-                      <th className="text-right p-4">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredUsers.map((user) => (
-                      <tr 
-                        key={user.id} 
-                        className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors"
-                      >
-                        <td className="p-4">
-                          <div>
-                            <p className="font-medium">{user.name}</p>
-                            <p className="text-sm text-muted-foreground">@{user.username}</p>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <span className={cn('status-badge', roleColors[user.role])}>
-                            {roleLabels[user.role]}
-                          </span>
-                        </td>
-                        <td className="p-4 text-center font-mono">{user.shortCode}</td>
-                        <td className="p-4 text-center">
-                          <span className={cn(
-                            'status-badge',
-                            user.active ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'
-                          )}>
-                            {user.active ? 'Ativo' : 'Inativo'}
-                          </span>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => {
-                                setEditingUser(user);
-                                setNewUser({
-                                  name: user.name,
-                                  username: user.username,
-                                  password: '',
-                                  role: user.role,
-                                  shortCode: user.shortCode,
-                                });
-                                setUserDialogOpen(true);
-                              }}
-                            >
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className={cn(
-                                'h-8 w-8',
-                                user.active ? 'text-destructive hover:text-destructive' : 'text-success hover:text-success'
-                              )}
-                              onClick={() => toggleUserStatus(user.id)}
-                            >
-                              <Power className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </TabsContent>
-
-          {/* Permissions Tab */}
-          <TabsContent value="permissions" className="space-y-4">
-            <div className="bg-card rounded-xl border border-border overflow-hidden">
-              <div className="p-4 border-b border-border">
-                <h3 className="font-semibold">Permissões por Perfil</h3>
-                <p className="text-sm text-muted-foreground">Configure o acesso a cada módulo por perfil</p>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="table-header border-b border-border">
-                      <th className="text-left p-4">Módulo</th>
-                      <th className="text-center p-4">Admin</th>
-                      <th className="text-center p-4">Caixa</th>
-                      <th className="text-center p-4">Garçom</th>
-                      <th className="text-center p-4">Funcionário</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {modules.map((module) => (
-                      <tr key={module.key} className="border-b border-border last:border-0">
-                        <td className="p-4 font-medium">{module.label}</td>
-                        <td className="p-4 text-center">
-                          <Check className="w-5 h-5 text-success mx-auto" />
-                        </td>
-                        <td className="p-4 text-center">
-                          <Switch 
-                            defaultChecked={['dashboard', 'comandas', 'caixa', 'relatorios'].includes(module.key)}
-                          />
-                        </td>
-                        <td className="p-4 text-center">
-                          <Switch 
-                            defaultChecked={['dashboard', 'comandas', 'garcom'].includes(module.key)}
-                          />
-                        </td>
-                        <td className="p-4 text-center">
-                          <Switch 
-                            defaultChecked={['dashboard', 'buffet', 'porteiro', 'estoque'].includes(module.key)}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="p-4 border-t border-border">
-                <Button>
-                  <Save className="w-4 h-4 mr-2" />
-                  Salvar Permissões
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-
-          {/* Prices Tab */}
-          <TabsContent value="prices" className="space-y-4">
-            <div className="max-w-xl">
-              <div className="bg-card rounded-xl border border-border p-6 space-y-6">
+          <TabsContent value="usuarios" className="mt-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <h3 className="font-semibold text-lg mb-1">Gestão de Preços</h3>
+                  <CardTitle>Usuários</CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    Última atualização: {prices.lastUpdated}
+                    Controle de contas, papeis e status.
                   </p>
                 </div>
-
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Buffet Comida (por kg)</Label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                      <Input
-                        type="number"
-                        value={prices.kg_comida}
-                        onChange={(e) => setPrices({ ...prices, kg_comida: parseFloat(e.target.value) || 0 })}
-                        className="h-14 pl-12 text-xl font-bold"
-                        step="0.10"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Buffet Carne (por kg)</Label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                      <Input
-                        type="number"
-                        value={prices.kg_carne}
-                        onChange={(e) => setPrices({ ...prices, kg_carne: parseFloat(e.target.value) || 0 })}
-                        className="h-14 pl-12 text-xl font-bold"
-                        step="0.10"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Prato Feito (PF)</Label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground">R$</span>
-                      <Input
-                        type="number"
-                        value={prices.pf}
-                        onChange={(e) => setPrices({ ...prices, pf: parseFloat(e.target.value) || 0 })}
-                        className="h-14 pl-12 text-xl font-bold"
-                        step="0.50"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <Button onClick={handleSavePrices} className="w-full h-12">
-                  <Save className="w-4 h-4 mr-2" />
-                  Salvar Alterações
+                <Button size="sm" onClick={openNewModal} disabled={!canManage}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Adicionar
                 </Button>
-              </div>
-            </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="grid grid-cols-6 px-4 py-2 text-xs uppercase text-muted-foreground border-b border-border">
+                  <span className="col-span-2">Usuário</span>
+                  <span>Papel</span>
+                  <span>Código</span>
+                  <span>Status</span>
+                  <span className="text-right">Ações</span>
+                </div>
+                <div className="divide-y divide-border">
+                  {loading ? (
+                    <div className="p-6 text-center text-muted-foreground">Carregando...</div>
+                  ) : users.length === 0 ? (
+                    <div className="p-6 text-center text-muted-foreground">Nenhum usuário encontrado.</div>
+                  ) : (
+                    users.map(renderUserRow)
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
 
-          {/* Audit Tab */}
-          <TabsContent value="audit" className="space-y-4">
-            <div className="flex gap-4 flex-wrap">
-              <Select defaultValue="todos">
-                <SelectTrigger className="w-40">
-                  <SelectValue placeholder="Tipo" />
-                </SelectTrigger>
-                <SelectContent className="bg-popover">
-                  <SelectItem value="todos">Todos</SelectItem>
-                  <SelectItem value="lancamento">Lançamento</SelectItem>
-                  <SelectItem value="pagamento">Pagamento</SelectItem>
-                  <SelectItem value="cancelamento">Cancelamento</SelectItem>
-                  <SelectItem value="estoque">Estoque</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select defaultValue="hoje">
-                <SelectTrigger className="w-40">
-                  <SelectValue placeholder="Período" />
-                </SelectTrigger>
-                <SelectContent className="bg-popover">
-                  <SelectItem value="hoje">Hoje</SelectItem>
-                  <SelectItem value="semana">Esta Semana</SelectItem>
-                  <SelectItem value="mes">Este Mês</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="bg-card rounded-xl border border-border overflow-hidden">
-              <div className="divide-y divide-border">
-                {mockAuditLogs.map((log) => (
-                  <div key={log.id} className="p-4 hover:bg-muted/50 transition-colors">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="status-badge bg-muted text-muted-foreground">
-                            {log.action}
-                          </span>
-                          <span className="font-medium">{log.user}</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground">{log.details}</p>
+          <TabsContent value="perfis" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Papeis padrão</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Resumo das permissões atribuídas automaticamente por papel.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid md:grid-cols-2 gap-4">
+                  {Object.entries(roleLabels).map(([role, label]) => (
+                    <div key={role} className="p-4 rounded-lg border border-border">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="font-semibold">{label}</div>
+                        <span
+                          className={cn(
+                            'px-2 py-1 rounded-full text-xs font-semibold',
+                            roleColors[role as UserRole] || 'bg-slate-200 text-slate-900',
+                          )}
+                        >
+                          {role}
+                        </span>
                       </div>
-                      <span className="text-sm text-muted-foreground">{log.timestamp}</span>
+                      <p className="text-sm text-muted-foreground">
+                        Permissões são definidas automaticamente conforme o papel ao criar ou alterar um usuário.
+                      </p>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
+      </div>
 
-        {/* User Dialog */}
-        <Dialog open={userDialogOpen} onOpenChange={setUserDialogOpen}>
-          <DialogContent className="bg-card">
-            <DialogHeader>
-              <DialogTitle>
-                {editingUser ? 'Editar Usuário' : 'Novo Usuário'}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 pt-4">
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{form.id ? 'Editar usuário' : 'Novo usuário'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Nome Completo</Label>
+                <Label>Nome</Label>
                 <Input
-                  value={newUser.name}
-                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                  placeholder="Ex: João Silva"
-                  className="h-12"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Usuário</Label>
-                  <Input
-                    value={newUser.username}
-                    onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
-                    placeholder="Ex: joao"
-                    className="h-12"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Código Rápido</Label>
-                  <Input
-                    value={newUser.shortCode}
-                    onChange={(e) => setNewUser({ ...newUser, shortCode: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    placeholder="000"
-                    className="h-12 text-center font-mono"
-                    maxLength={3}
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>{editingUser ? 'Nova Senha (deixe vazio para manter)' : 'Senha'}</Label>
-                <Input
-                  type="password"
-                  value={newUser.password}
-                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                  placeholder="••••••••"
-                  className="h-12"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Nome completo"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Perfil</Label>
-                <Select 
-                  value={newUser.role} 
-                  onValueChange={(v) => setNewUser({ ...newUser, role: v as UserRole })}
+                <Label>Email</Label>
+                <Input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="email@exemplo.com"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Usuário</Label>
+                <Input
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  placeholder="login"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Código rápido (3 dígitos)</Label>
+                <Input
+                  value={form.shortCode || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, shortCode: e.target.value.replace(/\D/g, '').slice(0, 3) })
+                  }
+                  placeholder="001"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Papel</Label>
+                <Select
+                  value={form.role}
+                  onValueChange={(v) => setForm({ ...form, role: v as UserRole })}
                 >
-                  <SelectTrigger className="h-12">
-                    <SelectValue />
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
                   </SelectTrigger>
-                  <SelectContent className="bg-popover">
+                  <SelectContent>
                     <SelectItem value="admin">Administrador</SelectItem>
                     <SelectItem value="caixa">Caixa</SelectItem>
                     <SelectItem value="garcom">Garçom</SelectItem>
@@ -506,14 +381,42 @@ export default function AdminPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <Button onClick={handleSaveUser} className="w-full h-12">
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <div className="flex items-center gap-3 h-10">
+                  <Switch
+                    checked={form.active}
+                    onCheckedChange={(checked) => setForm({ ...form, active: checked })}
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    {form.active ? 'Ativo' : 'Inativo'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>{form.id ? 'Nova senha (opcional)' : 'Senha'}</Label>
+              <Input
+                type="password"
+                value={form.password || ''}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder={form.id ? 'Deixe em branco para manter' : 'Defina a senha'}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={handleSave} disabled={saving}>
                 <Save className="w-4 h-4 mr-2" />
-                {editingUser ? 'Atualizar' : 'Criar'} Usuário
+                {saving ? 'Salvando...' : 'Salvar'}
               </Button>
             </div>
-          </DialogContent>
-        </Dialog>
-      </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </MainLayout>
   );
 }
